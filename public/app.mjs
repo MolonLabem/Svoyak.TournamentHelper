@@ -18,6 +18,7 @@ const spectatorViews=new Set(['standings','rounds','finals','tournaments','rules
 const drafts=new Map(),gameErrors=new Map();
 let resultMode={id:null,value:'auto'},imageShare=null,exportShare=null;
 let settingsDraft=null,recoveredDraft=false,tournamentFilter='active',modalPending=false;
+let spectatorRefresh;
 const emptyTournament=()=>({id:null,name:'',date:'',location:'',scoreDivisor:100,players:[],rounds:[],finals:[],history:[],archived:false,finished:false,revision:0,canEdit:false});
 let playerDirectory=[],entry={id:null,query:'',selected:new Map(),open:false,active:0,error:''};
 let tournaments=[],current=emptyTournament(),view='tournaments',selectedRound=1,filter='all',query='',connection='loading',busy=false,dirty=false,sort='rank',sortDirection='desc';
@@ -99,9 +100,22 @@ function person(name){return `<span class="person">${esc(name)}</span>`;}
 function dateLabel(date){return date?new Date(date+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'}):'Дата не указана';}
 function appMenu(){return `<details class="more-menu"><summary aria-label="Действия приложения">Ещё ${icon('down')}</summary><div class="menu-items"><button data-action="new">Новый турнир</button><button data-view="rules">Правила и помощь</button></div></details>`;}
 function tournamentTools(){const settings=['settings','history'].includes(view);return `<div class="tournament-tools" role="group" aria-label="Действия открытого турнира">${canEdit()?`<button data-view="settings" class="${settings?'active':''}" aria-label="Настройки турнира" title="Настройки турнира" ${settings?'aria-current="page"':''}>${icon('settings')}<span class="tool-label">Настройки</span></button>`:''}<button data-action="export" aria-label="Экспорт и печать турнира" title="Экспорт и печать турнира">${icon('download')}<span class="tool-label">Экспорт</span></button></div>`;}
+function updateSpectatorRefresh(){
+  const banner=$('#spectator-refresh');
+  const refresh=banner&&spectatorRefresh?.snapshot===current?spectatorRefresh:null;
+  const message=refresh?.failed?'Не удалось обновить результаты. Показаны последние загруженные данные.':'';
+  const announcement=$('#spectator-refresh-announcement');
+  if(announcement.textContent!==message)announcement.textContent=message;
+  if(!banner)return;
+  banner.hidden=!message;
+  banner.querySelector('span').textContent=message;
+  const button=banner.querySelector('button');
+  button.setAttribute('aria-disabled',String(Boolean(refresh?.pending)));
+  button.textContent=refresh?.pending?'Обновляем…':'Обновить результаты';
+}
 function render(){const hasTournament=current.id&&current.id!=='unavailable'&&view!=='tournaments';const owner=canEdit();const nav=owner?[['participants','Игроки'],['rounds','Бои'],['standings','Результаты']]:[['standings','Результаты'],['rounds','Бои']];
- $('#app').innerHTML=`<div class="app-shell"><header class="app-header"><button class="app-brand" data-view="tournaments"><img class="app-logo" src="/logo.svg" alt="" width="36" height="36">Своя игра</button><div class="header-tools">${appearanceControl()}${appMenu()}</div></header><main id="main-content" tabindex="-1">${connection==='error'?'<div class="banner" role="alert">Не удалось обновить данные. Проверьте соединение и повторите.<button data-action="retry">Повторить</button></div>':''}${hasTournament?`<div class="tournament-heading"><div class="tournament-title"><button class="back-link" data-view="tournaments">${icon('chevron')}Турниры</button><h1>${esc(current.name)}</h1><div class="event-date">${current.date?esc(dateLabel(current.date)):''}${current.finished?' · Завершён':current.archived?' · В архиве':''}</div></div><div class="tournament-links">${owner?`<button data-action="private-link">${icon('lock')}Ссылка для организатора</button>`:''}<button data-action="share">Ссылка для просмотра</button></div></div><nav class="main-nav" aria-label="Турнир"><div class="tournament-tabs">${nav.map(([id,label])=>`<button data-view="${id}" class="${view===id||(id==='rounds'&&view==='finals')?'active':''}" ${view===id?'aria-current="page"':''}>${label}${id==='participants'?`<span>${activePlayers(current).length}</span>`:''}</button>`).join('')}</div>${tournamentTools()}</nav>`:''}<div id="draft-status">${draftBanner()}</div><div id="view-content">${renderView()}</div></main></div>`;
- document.querySelectorAll('form[data-game]').forEach(updateGamePreview);updateSync();
+ $('#app').innerHTML=`<div class="app-shell"><header class="app-header"><button class="app-brand" data-view="tournaments"><img class="app-logo" src="/logo.svg" alt="" width="36" height="36">Своя игра</button><div class="header-tools">${appearanceControl()}${appMenu()}</div></header><main id="main-content" tabindex="-1">${connection==='error'?'<div class="banner" role="alert">Не удалось обновить данные. Проверьте соединение и повторите.<button data-action="retry">Повторить</button></div>':''}${hasTournament?`<div class="tournament-heading"><div class="tournament-title"><button class="back-link" data-view="tournaments">${icon('chevron')}Турниры</button><h1>${esc(current.name)}</h1><div class="event-date">${current.date?esc(dateLabel(current.date)):''}${current.finished?' · Завершён':current.archived?' · В архиве':''}</div></div><div class="tournament-links">${owner?`<button data-action="private-link">${icon('lock')}Ссылка для организатора</button>`:''}<button data-action="share">Ссылка для просмотра</button></div></div><nav class="main-nav" aria-label="Турнир"><div class="tournament-tabs">${nav.map(([id,label])=>`<button data-view="${id}" class="${view===id||(id==='rounds'&&view==='finals')?'active':''}" ${view===id?'aria-current="page"':''}>${label}${id==='participants'?`<span>${activePlayers(current).length}</span>`:''}</button>`).join('')}</div>${tournamentTools()}</nav>`:''}<div id="draft-status">${draftBanner()}</div>${hasTournament&&!owner&&view!=='rules'?'<div id="spectator-refresh" hidden><div class="banner"><span></span><button type="button" data-action="refresh-results">Обновить результаты</button></div></div>':''}<div id="view-content">${renderView()}</div></main></div>`;
+ document.querySelectorAll('form[data-game]').forEach(updateGamePreview);updateSync();updateSpectatorRefresh();
 }
 function renderView(){switch(view){case'rounds':return roundsView();case'participants':return participantsView();case'standings':return standingsView();case'finals':return finalsView();case'history':return historyView();case'settings':return settingsView();case'rules':return rulesView();case'tournaments':return tournamentsView();case'unavailable':return empty('Турнир недоступен','Проверьте ссылку. Архивные и старые турниры без настроенного управления не публикуются.',null,null,'lock');}}
 function empty(title,text,button,action,ico='bracket'){return `<div class="panel empty">${icon(ico)}<h3>${title}</h3><p>${text}</p>${button?`<button class="primary" data-action="${action}">${icon('plus')}${button}</button>`:''}</div>`;}
@@ -341,7 +355,42 @@ async function handleAction(action){if(busy||modalPending&&action!=='close')retu
  case'swap':swapModal();break;
  case'restore':filePicker('.json',async text=>{const data=JSON.parse(text);if(data.format!=='svoyak-v1')throw Error('Это не резервная копия приложения.');modal('Восстановить турнир',`<form><p>Копия «${esc(data.tournament?.name)}» будет восстановлена как отдельный турнир. Существующие данные сохранятся.</p>${modalButtons('Восстановить копию')}</form>`,async()=>{const result=await api('/restore',{method:'POST',body:JSON.stringify(data)});const t=result.tournament;privateKeys.set(t.id,result.managementKey);session.hasOwnerSession=true;tournaments.unshift(t);current=t;view='standings';selectedRound=t.rounds.length||1;remember(t.id);discardDrafts();writeRoute();closeModal(true);render();toast('Турнир восстановлен');});});break;
  }}
-async function refreshResults(){if(canEdit()||!current.id||current.id==='unavailable'||document.hidden||$('#modal').open)return;try{const next=await api('/tournaments/'+current.id);const changed=JSON.stringify(next)!==JSON.stringify(current);current=next;if(changed)render();connection='ok';updateSync();}catch(error){if(error.status===404){current=noTournament();view='unavailable';connection='ok';render();return;}connection='error';updateSync();}}
+async function refreshResults(){
+  if(canEdit()||!current.id||current.id==='unavailable'||view==='tournaments'||document.hidden||$('#modal').open)return;
+  const snapshot=current;
+  const previous=spectatorRefresh?.snapshot===snapshot?spectatorRefresh:null;
+  if(previous?.pending)return;
+  const refresh={snapshot,failed:Boolean(previous?.failed),pending:true};
+  spectatorRefresh=refresh;
+  updateSpectatorRefresh();
+  const controller=new AbortController();
+  // Let the next scheduled refresh run even if this connection stalls.
+  const deadline=setTimeout(()=>controller.abort(),10000);
+  try{
+    const next=await api('/tournaments/'+snapshot.id,{signal:controller.signal});
+    if(current!==snapshot||view==='tournaments')return;
+    refresh.failed=false;
+    const retryFocused=$('#spectator-refresh button')===document.activeElement;
+    if(JSON.stringify(next)!==JSON.stringify(snapshot)){
+      current=next;
+      render();
+    }
+    if(retryFocused)$('#main-content')?.focus({preventScroll:true});
+  }catch(error){
+    if(current!==snapshot||view==='tournaments')return;
+    if(error.status===404){
+      const retryFocused=$('#spectator-refresh button')===document.activeElement;
+      current=noTournament();
+      view='unavailable';
+      render();
+      if(retryFocused)$('#main-content')?.focus({preventScroll:true});
+    }else refresh.failed=true;
+  }finally{
+    clearTimeout(deadline);
+    refresh.pending=false;
+    if(spectatorRefresh===refresh)updateSpectatorRefresh();
+  }
+}
 setInterval(()=>{if(!canEdit())refreshResults();},15000);
 function jumpToMissing(){const r=current.rounds.find(r=>r.number===selectedRound);const missing=r?.games.find(g=>!g.scores);if(!missing)return;filter='all';render();const form=document.querySelector(`form[data-game="${missing.id}"]`);form?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'});form?.querySelector('input:not([readonly])')?.focus({preventScroll:true});}
 document.addEventListener('click',async e=>{
