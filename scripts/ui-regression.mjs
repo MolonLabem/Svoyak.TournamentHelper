@@ -48,7 +48,7 @@ try{
  const failure=viewer.waitForResponse(response=>matchViewerGet(response)&&response.status()===503);
  await viewer.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
  await failure;
- const stale=viewer.getByRole('alert').filter({hasText:'Показаны последние загруженные данные'});
+ const stale=viewer.locator('#spectator-refresh').filter({hasText:'Показаны последние загруженные данные'});
  await stale.waitFor({timeout:5000});
  assert.equal(await viewer.locator('tbody').first().innerText(),staleRows);
  const retry=viewer.getByRole('button',{name:'Обновить результаты',exact:true});

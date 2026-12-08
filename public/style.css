@@ -45,3 +45,4 @@ select{color-scheme:inherit;accent-color:var(--accent)}select option,select optg
 @media print{.results-modes,.final-heading-actions,.export-image-entry{display:none!important}}
 
 .text-block-tools{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin:12px 0 8px}.text-block-tools>button{font-size:12px}.text-block-tools .image-paging{gap:10px}.result-image-text #result-text-block{display:block;width:100%;max-width:100%;min-height:200px;max-height:45dvh;resize:vertical;padding:12px;font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}.result-image-text #result-text-status{font-size:12px;margin:8px 0;line-height:1.6}.result-image-text>summary{color:var(--text)}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
